@@ -288,3 +288,20 @@ endfunction
 %! G = tf (num, den);
 %! [~, pha] = bode (G);
 %! assert (pha(1), -88.828076660194938, 1e-9);
+
+%!test
+%! ## A lightly damped Tustin model has repeated zeros at the Nyquist limit.
+%! s = tf ("s");
+%! wn = 10;
+%! csi = 1e-6;
+%! Ts = 1e-4;
+%! sys = c2d (wn^2/(s^2 + 2*csi*wn*s + wn^2), Ts, "tustin");
+%! [mag, pha, w] = bode (sys);
+%! assert (numel (mag), numel (w));
+%! assert (numel (pha), numel (w));
+%! assert (all (isfinite ([mag(:); pha(:); w(:)])));
+%! assert (all (diff (w) > 0));
+%! assert (w(end), pi/Ts, 10*eps (pi/Ts));
+%! [peak, idx] = max (mag);
+%! assert (w(idx), 2/Ts*atan (wn*Ts/2), 1e-6);
+%! assert (peak, 1/(2*csi), 1e-3/(2*csi));

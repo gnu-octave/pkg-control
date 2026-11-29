@@ -67,22 +67,23 @@ function w = __frequency_vector__ (sys_cell, wbounds = "std", wmin, wmax)
     zp = zp(idx);
 
     w = logspace (dec_min, dec_max, N);
-    w = unique ([w, zp]);                       # unique also sorts frequency vector
 
-    zp_idx = lookup (w, zp);                    # get indices of p/z locatin in w range
-    for i = 1:length (zp_idx)
-      # check if a p/z-omega is very close to another w value and remove latter
-      w_scaling = w(zp_idx(i)-1)/w(zp_idx(i)-2);  # current factor between w values
-      w_prev = w(zp_idx(i))/w(zp_idx(i)-1);     # factor from p/z-w to previous value
-      if log10(w_prev)/log10(w_scaling) < 1e-6
-        w(zp_idx(i)-1) = [];                    # remove w too close to p/z-w
-      else
-        w_next = w(zp_idx(i)+1)/w(zp_idx(i));   # factor from next w to p/z-w
-        if log10(w_next)/log10(w_scaling) < 1e-6
-          w(zp_idx(i)+1) = [];                  # remove w too close to p/z-w
-        endif
+    ## Remove grid samples very close to natural frequencies before merging.
+    ## Keep the grid fixed during lookup so repeated or nearby poles/zeros do
+    ## not invalidate indices or remove each other's natural frequencies.
+    zp_idx = lookup (w, zp);
+    remove = false (size (w));
+    tol = 1e-6 * (dec_max - dec_min) / (N - 1);
+    for i = 1:numel (zp_idx)
+      k = zp_idx(i);
+      if (k > 0 && log10 (zp(i)/w(k)) < tol)
+        remove(k) = true;
+      endif
+      if (k < N && log10 (w(k+1)/zp(i)) < tol)
+        remove(k+1) = true;
       endif
     endfor
+    w = unique ([w(! remove), zp]);             # unique also sorts frequency vector
     w = repmat ({w}, 1, len);                   # return cell of frequency vectors
 
   elseif (strcmpi (wbounds, "ext"))             # plots with implicit frequencies
@@ -109,6 +110,51 @@ function w = __frequency_vector__ (sys_cell, wbounds = "std", wmin, wmax)
   endif
 
 endfunction
+
+
+%!test
+%! ## Repeated natural frequencies just above the lower range limit.
+%! f = 1 + eps;
+%! sys = zpk ([], [-f, -f], 1);
+%! w = __frequency_vector__ (sys, "std", 1, 10);
+%! assert (w(1), f);
+%! assert (w(end), 10);
+%! assert (numel (w), 1000);
+%! assert (all (diff (w) > 0));
+
+%!test
+%! ## Repeated natural frequencies just below the upper range limit.
+%! f = 10 - eps (10);
+%! sys = zpk ([], [-f, -f], 1);
+%! w = __frequency_vector__ (sys, "std", 1, 10);
+%! assert (w(1), 1);
+%! assert (w(end), f);
+%! assert (numel (w), 1000);
+%! assert (all (diff (w) > 0));
+
+%!test
+%! ## Remove nearby grid samples but retain every distinct natural frequency,
+%! ## including frequencies shared by multiple models.
+%! grid = logspace (0, 3, 1000);
+%! f = [grid(200)*(1 - 1e-10), grid(700)*(1 + 1e-10), ...
+%!      grid(700)*(1 + 2e-10)];
+%! sys1 = zpk ([], -f([1, 1, 2]), 1);
+%! sys2 = zpk (-f(2), -f([1, 3]), 1);
+%! w = __frequency_vector__ ({sys1, sys2}, "std", 1, 1000);
+%! assert (w{1}, w{2});
+%! assert (w, __frequency_vector__ ({sys2, sys1}, "std", 1, 1000));
+%! assert (all (ismember (f, w{1})));
+%! assert (! any (ismember (grid([200, 700]), w{1})));
+%! assert (numel (w{1}), 1001);
+%! assert (all (diff (w{1}) > 0));
+
+%!test
+%! ## A natural frequency exactly on the grid must not remove its neighbours.
+%! grid = logspace (0, 3, 1000);
+%! f = grid(200);
+%! sys = zpk ([], [-f, -f], 1);
+%! w = __frequency_vector__ (sys, "std", 1, 1000);
+%! assert (w, grid);
 
 
 function [dec_min, dec_max, zp, D] = __frequency_range__ (sys, wbounds = "std")
