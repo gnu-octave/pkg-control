@@ -5,6 +5,14 @@ For a list of contributors for the control package, please refer to the
 project's home on Github at  https://github.com/gnu-octave/pkg-control
 
 ===============================================================================
+control-4.3.0+  Upcoming release 4.3.1
+===============================================================================
+
+** fix index overflow when generating frequency vector for some systems
+   (used by bode, nyquist, etc.)
+
+
+===============================================================================
 control-4.3.0  Release date 2026-11-01
 ===============================================================================
 
